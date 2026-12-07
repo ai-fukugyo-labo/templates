@@ -726,6 +726,7 @@
               acct.url = parsed.url;
               acct.label = lIn.value.trim();
               saveAccounts(list);
+              sendLogEvent("account_update", { target: acct.id, label: acct.label, url: acct.url });
               acctEditingId = null;
               renderAccounts();
               renderPostLog();
@@ -759,6 +760,8 @@
             delB.type = "button"; delB.className = "acct-del"; delB.textContent = "削除";
             delB.addEventListener("click", function () {
               saveAccounts(loadAccounts().filter(function (x) { return x.id !== acct.id; }));
+              addTombstone("accounts", acct.id);
+              sendLogEvent("account_delete", { target: acct.id });
               renderAccounts();
               renderPostLog();
             });
@@ -815,14 +818,16 @@
           return;
         }
         var log = loadPostLog();
-        log.unshift({
+        var newEntry = {
           id: "p" + Date.now() + Math.floor(Math.random() * 1000),
           no: item.id, tag: item.tag || "",
           accountId: acct.id, handle: acct.handle,
-          ts: Date.now(), result: null
-        });
+          ts: Date.now(), result: null, voteSent: false
+        };
+        log.unshift(newEntry);
         if (log.length > POSTLOG_CAP) log.length = POSTLOG_CAP;
         savePostLog(log);
+        sendLogEvent("post_add", { target: newEntry.id, label: newEntry.handle, url: newEntry.accountId, tpl: newEntry.no, tag: newEntry.tag });
         renderPostLog();
         syncPostBadges();
         if (btn) {
@@ -937,8 +942,16 @@
             rb.setAttribute("aria-label", r.def);
             rb.addEventListener("click", function () {
               var cur = loadPostLog();
-              cur.forEach(function (x) { if (x.id === e.id) x.result = (x.result === r.key ? null : r.key); });
+              var target = null;
+              cur.forEach(function (x) { if (x.id === e.id) target = x; });
+              if (!target) return;
+              var wasNull = !target.result;
+              target.result = (target.result === r.key ? null : r.key);
+              var shouldVote = wasNull && !!target.result && !target.voteSent;
+              if (shouldVote) target.voteSent = true;
               savePostLog(cur);
+              sendLogEvent("result_set", { target: target.id, result: target.result || "" });
+              if (shouldVote) sendVoteFromLog(target);
               renderPostLog();
             });
             results.appendChild(rb);
@@ -949,6 +962,8 @@
           del.textContent = "削除";
           del.addEventListener("click", function () {
             savePostLog(loadPostLog().filter(function (x) { return x.id !== e.id; }));
+            addTombstone("posts", e.id);
+            sendLogEvent("post_delete", { target: e.id });
             renderPostLog();
             syncPostBadges();
           });
@@ -981,6 +996,7 @@
             var acct = { id: "a" + Date.now(), handle: parsed.handle, url: parsed.url, label: labelVal, createdAt: Date.now() };
             list.push(acct);
             saveAccounts(list);
+            sendLogEvent("account_add", { target: acct.id, label: acct.label, url: acct.url });
             if (list.length === 1) { try { localStorage.setItem(ACTIVE_ACCOUNT_KEY, acct.id); } catch (e) {} }
             input.value = "";
             labelInput.value = "";
@@ -1000,7 +1016,140 @@
         }
         renderAccounts();
         renderPostLog();
+        setTimeout(function () { syncFromServer(); }, 0);
       })();
+
+      // ===== フェーズ2：サーバー保存・同期（記録フォーム＋回答シート） =====
+      var LOG_FORM_URL = "https://docs.google.com/forms/d/e/1FAIpQLSfuRhJj91bxJTQsAnhTsrc8dhY0fLCHRbjYuiJr1W0MXU22qA/formResponse";
+      var LOG_ENTRY = { no: "entry.286570974", kind: "entry.1548394793", target: "entry.99540672", label: "entry.1890927329", url: "entry.1103829502", tpl: "entry.1867856417", tag: "entry.486135281", result: "entry.367870289" };
+      var LOG_CSV_URL = "https://docs.google.com/spreadsheets/d/1VpNGqIKK7MI6xNuPMqSNLTCdZOmaUNQ7w0oMLQnhaDM/gviz/tq?tqx=out:csv";
+      var TOMBSTONE_KEY = NS + "tombstones";
+
+      function sendLogEvent(kind, fields) {
+        if (!STUDENT_NO || !window.fetch) return;
+        try {
+          var params = new URLSearchParams();
+          params.append(LOG_ENTRY.no, STUDENT_NO);
+          params.append(LOG_ENTRY.kind, kind);
+          if (fields.target) params.append(LOG_ENTRY.target, fields.target);
+          if (fields.label != null) params.append(LOG_ENTRY.label, fields.label);
+          if (fields.url != null) params.append(LOG_ENTRY.url, fields.url);
+          if (fields.tpl) params.append(LOG_ENTRY.tpl, fields.tpl);
+          if (fields.tag) params.append(LOG_ENTRY.tag, fields.tag);
+          if (fields.result != null) params.append(LOG_ENTRY.result, fields.result);
+          fetch(LOG_FORM_URL, {
+            method: "POST", mode: "no-cors", keepalive: true,
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: params.toString()
+          }).catch(function () {});
+        } catch (e) {}
+      }
+      function loadTombstones() {
+        var t = loadJSON(TOMBSTONE_KEY, {});
+        return { accounts: Array.isArray(t.accounts) ? t.accounts : [], posts: Array.isArray(t.posts) ? t.posts : [] };
+      }
+      function saveTombstones(t) { saveJSON(TOMBSTONE_KEY, t); }
+      function addTombstone(kind, id) {
+        var t = loadTombstones();
+        if (t[kind].indexOf(id) < 0) { t[kind].push(id); saveTombstones(t); }
+      }
+
+      // 回答シートのイベント列（自分の番号分）を再生してサーバー側の状態を作る
+      function replayEvents(rows) {
+        var accounts = {}, accountOrder = [], posts = {}, postOrder = [];
+        var knownAccounts = {}, knownPosts = {};
+        rows.forEach(function (r) {
+          if (!r || r[1] !== STUDENT_NO) return;
+          var kind = r[2], target = r[3];
+          if (!target) return;
+          if (kind === "account_add" || kind === "account_update") {
+            knownAccounts[target] = true;
+            if (!accounts[target]) { accounts[target] = { id: target, handle: "", url: "", label: "", createdAt: Date.parse(r[0]) || 0, deleted: false }; accountOrder.push(target); }
+            var parsed = parseAccountInput(r[5] || "");
+            if (parsed) { accounts[target].handle = parsed.handle; accounts[target].url = parsed.url; }
+            if (r[4]) accounts[target].label = r[4];
+            accounts[target].deleted = false;
+          } else if (kind === "account_delete") {
+            knownAccounts[target] = true;
+            if (accounts[target]) accounts[target].deleted = true;
+          } else if (kind === "post_add") {
+            knownPosts[target] = true;
+            if (!posts[target]) { posts[target] = { id: target, no: "", tag: "", accountId: "", handle: "", ts: Date.parse(r[0]) || Date.now(), result: null, voteSent: true, deleted: false }; postOrder.push(target); }
+            posts[target].no = r[6] || "";
+            posts[target].tag = r[7] || "";
+            posts[target].handle = r[4] || "";
+            posts[target].accountId = r[5] || "";
+            posts[target].deleted = false;
+          } else if (kind === "result_set") {
+            knownPosts[target] = true;
+            if (posts[target]) posts[target].result = r[8] ? r[8] : null;
+          } else if (kind === "post_delete") {
+            knownPosts[target] = true;
+            if (posts[target]) posts[target].deleted = true;
+          }
+        });
+        return {
+          accounts: accountOrder.map(function (id) { return accounts[id]; }).filter(function (a) { return a && !a.deleted && a.handle; }),
+          posts: postOrder.map(function (id) { return posts[id]; }).filter(function (p) { return p && !p.deleted; }).sort(function (a, b) { return b.ts - a.ts; }),
+          knownAccounts: knownAccounts,
+          knownPosts: knownPosts
+        };
+      }
+
+      // サーバーとローカルを合体する（サーバー既知分はサーバーが正、ローカルのみ分は残して再送）
+      function syncFromServer() {
+        if (!STUDENT_NO || !window.fetch) return;
+        fetch(LOG_CSV_URL, { cache: "no-store" }).then(function (res) { return res.text(); }).then(function (text) {
+          var server = replayEvents(parseCSV(text));
+          var tomb = loadTombstones();
+          var localAccounts = loadAccounts();
+          var localPosts = loadPostLog();
+          var mergedAccounts = server.accounts.slice();
+          localAccounts.forEach(function (a) {
+            if (server.knownAccounts[a.id]) return;
+            if (tomb.accounts.indexOf(a.id) >= 0) {
+              sendLogEvent("account_delete", { target: a.id });
+              return;
+            }
+            mergedAccounts.push(a);
+            sendLogEvent("account_add", { target: a.id, label: a.label || "", url: a.url || "" });
+          });
+          var mergedPosts = server.posts.slice();
+          localPosts.forEach(function (p) {
+            if (server.knownPosts[p.id]) return;
+            if (tomb.posts.indexOf(p.id) >= 0) {
+              sendLogEvent("post_delete", { target: p.id });
+              return;
+            }
+            mergedPosts.push(p);
+            sendLogEvent("post_add", { target: p.id, label: p.handle || "", url: p.accountId || "", tpl: p.no, tag: p.tag || "" });
+            if (p.result) sendLogEvent("result_set", { target: p.id, result: p.result });
+          });
+          mergedPosts.sort(function (a, b) { return b.ts - a.ts; });
+          if (mergedPosts.length > POSTLOG_CAP) mergedPosts.length = POSTLOG_CAP;
+          saveAccounts(mergedAccounts);
+          savePostLog(mergedPosts);
+          renderAccounts();
+          renderPostLog();
+          syncPostBadges();
+        }).catch(function () {});
+      }
+
+      // フェーズ2-B：ログの結果を全体集計にも送る（初回のみ）
+      function sendVoteFromLog(entry) {
+        try {
+          var emoji = resultEmoji(entry.result);
+          if (!emoji) return;
+          var params = new URLSearchParams();
+          params.append(ENTRY_TEMPLATE_NO, entry.no);
+          params.append(ENTRY_RESULT, emoji);
+          fetch(FORM_RESPONSE_URL, {
+            method: "POST", mode: "no-cors", keepalive: true,
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: params.toString()
+          }).catch(function () {});
+        } catch (e) {}
+      }
 
       // 記録の送信先：集計用Googleフォーム（フォームは表示せず、裏側でPOSTする）
       // フィールド対応（フォームの FB_PUBLIC_LOAD_DATA_ から特定）：
