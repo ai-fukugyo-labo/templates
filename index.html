@@ -383,7 +383,7 @@
           <li><span>下から1つ選ぶ<small>開くたびに順番がシャッフルされます。いつも同じ投稿にならないよう、シャッフルしながら使ってください</small></span></li>
           <li><span>「コピーする」を押す<small>全文がそのままコピーされます</small></span></li>
           <li><span><span class="sample-mark">&#12304;年齢&#12305;</span>の中を自分の言葉に変えて投稿する<small>黄色くなっている部分が、変える場所です</small></span></li>
-          <li><span>投稿したら、その投稿の「投稿した」を押す<small>あなたのアカウントで投稿した記録が残ります。あとから「投稿ログ」で結果も付けられます</small></span></li>
+          <li><span>投稿したら、その投稿の「投稿する」を押す<small>あなたのアカウントで投稿した記録が残ります。あとから「投稿ログ」で結果も付けられます</small></span></li>
           <li><span>結果が出たら、投稿の横のボタンで結果を選んで、隣の「送信」を押す<small>❤️ DMが3件以上きた ／ 👍 反応（リプ・DM）が1件以上きた ／ 👎 反応がなかった（選ぶだけでは送信されません）</small></span></li>
         </ol>
       </section>
@@ -857,7 +857,7 @@
         if (!log.length) {
           var empty = document.createElement("p");
           empty.className = "ch-empty";
-          empty.textContent = "まだ投稿ログはありません。投稿したらカードの「投稿した」を押してください。";
+          empty.textContent = "まだ投稿ログはありません。投稿したらカードの「投稿する」を押してください。";
           chips.appendChild(empty);
         }
         order.forEach(function (h) {
@@ -1223,7 +1223,7 @@
           var postBtn = document.createElement("button");
           postBtn.type = "button";
           postBtn.className = "post-btn";
-          postBtn.textContent = "📝 投稿した";
+          postBtn.textContent = "📝 投稿する";
           postBtn.setAttribute("aria-label", "このテンプレで投稿したことを記録する");
           postBtn.addEventListener("click", function () { recordPost(item, postBtn); });
           actions.appendChild(postBtn);
