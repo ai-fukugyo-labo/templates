@@ -636,17 +636,14 @@
       // 選択済みだがまだ送信していない反応（No. → key）。送信ボタンで初めて送信される
       var pending = {};
 
-      // 個人番号（専用リンク ?u=042）。開いたら記憶し、個人データの保存先を番号ごとに分ける
+      // 個人番号（専用リンク ?u=042）。URLの番号だけを使い、ブラウザには記憶しない
+      // （番号なしURLで開いたときに、以前開いた人のアカウント・ログを引き継がないため）
       var STUDENT_NO = (function () {
-        var fromUrl = null;
         try {
           var m = /[?&]u=(\d{1,3})(?:&|#|$)/.exec(window.location.search || "");
-          if (m) fromUrl = ("00" + m[1]).slice(-3);
+          if (m) return ("00" + m[1]).slice(-3);
         } catch (e) {}
-        try {
-          if (fromUrl) { localStorage.setItem("tplStudentNo", fromUrl); return fromUrl; }
-          return localStorage.getItem("tplStudentNo") || null;
-        } catch (e) { return fromUrl; }
+          return null;
       })();
       var NS = STUDENT_NO ? "tpl.v2." + STUDENT_NO + "." : "tpl.v2.default.";
 
