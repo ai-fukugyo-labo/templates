@@ -126,6 +126,40 @@
         border-radius: 12px; padding: 8px 16px;
         font-size: 15px; color: var(--ink-soft); font-weight: 600;
       }
+      .no-form { display: flex; gap: 6px; flex: 0 0 auto; align-items: stretch; }
+      .no-input {
+        width: 64px; box-sizing: border-box;
+        background: var(--surface); color: var(--ink);
+        border: 1px solid var(--line); border-radius: 12px;
+        padding: 8px 4px; font-size: 16px; font-weight: 600;
+        text-align: center; font-family: inherit;
+        -moz-appearance: textfield; appearance: textfield;
+      }
+      .no-input::-webkit-outer-spin-button, .no-input::-webkit-inner-spin-button {
+        -webkit-appearance: none; margin: 0;
+      }
+      .no-input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+      .no-btn {
+        background: var(--surface); color: var(--ink);
+        border: 2px solid var(--accent); border-radius: 12px;
+        font-size: 15px; font-weight: 700; cursor: pointer;
+        padding: 8px 12px; font-family: inherit; white-space: nowrap;
+      }
+      .no-btn:active { transform: scale(0.99); }
+      .no-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+      .no-status {
+        display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+        font-size: 14px; font-weight: 700; color: var(--accent);
+        margin: 0 0 8px;
+      }
+      .no-clear {
+        background: var(--surface); color: var(--ink);
+        border: 1px solid var(--line); border-radius: 999px;
+        font-size: 13px; font-weight: 700; cursor: pointer;
+        padding: 4px 12px; font-family: inherit; white-space: nowrap;
+      }
+      .no-clear:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+      .no-status { scroll-margin-top: 190px; }
       .shuffle-note { font-size: 14px; color: var(--ink-soft); margin: 0 0 6px; }
       .data-status { font-size: 14px; font-weight: 700; color: var(--accent); margin: 0 0 6px; min-height: 1.4em; }
       .dl-btn {
@@ -358,6 +392,11 @@
         background: var(--surface); border: 1px solid var(--line); border-radius: 999px;
         color: var(--ink); font-size: 16px; font-weight: 700; cursor: pointer; font-family: inherit;
       }
+          @media (max-width: 560px) {
+        .shuffle-btn { flex: 1 1 170px; font-size: 16px; padding: 12px 8px; }
+        .count-box { padding: 8px 10px; font-size: 14px; }
+        .dl-btn { flex: 1 1 150px; font-size: 15px; padding: 12px 8px; }
+      }
     </style>
   </head>
   <body>
@@ -403,9 +442,14 @@
 
       <div class="toolbar">
         <button class="shuffle-btn" id="shuffleBtn" type="button">🔀 シャッフルし直す</button>
+                <form class="no-form" id="noForm">
+          <input class="no-input" id="noInput" type="number" inputmode="numeric" min="1" placeholder="No." aria-label="確認したい投稿のNo.">
+          <button class="no-btn" type="submit">確認</button>
+        </form>
         <div class="count-box" id="countBox">全100通り</div>
         <button class="dl-btn" id="dlBtn" type="button">⬇ このページをHTMLで保存</button>
       </div>
+      <p class="no-status" id="noStatus" role="status" style="display:none;"></p>
       <p class="shuffle-note" id="shuffleNote">並び順は開くたびにランダムです。いつも同じ投稿にならないよう、上のボタンでもシャッフルしながら使ってください。</p>
       <p class="data-status" id="dataStatus" role="status"></p>
       <p class="dl-note">「このページをHTMLで保存」を押すと、このページを1つのHTMLファイルとして保存できます。保存したファイルはブラウザで開くだけでそのまま使えて、マスター連携も集計ボタンもそのまま動きます。</p>
@@ -555,6 +599,7 @@
         return { id: "No." + t.no, tag: t.tag, text: t.text };
       });
       var currentList = FALLBACK;
+      var noFilter = null; // No.指定表示中はその番号、通常表示は null
 
       // 投稿案マスター（Googleスプレッドシート）のCSV。読み込み時に取得する
       // 形：1行目が見出し（A1セルにタイトル文言が入っている）、2行目からデータ
@@ -616,7 +661,7 @@
           }
           if (items.length > 0) {
             currentList = items;
-            render(shuffled(currentList));
+            applyCurrentView();
             setDataStatus("● 投稿案マスターと連携中（全" + items.length + "件）");
           } else {
             setDataStatus("マスターを読み込めなかったため、ページ内蔵の投稿案を表示しています");
@@ -1180,7 +1225,7 @@
 
       function render(list) {
         grid.innerHTML = "";
-        countBox.textContent = "全" + list.length + "通り";
+        countBox.textContent = "全" + (noFilter != null ? currentList.length : list.length) + "通り";
         list.forEach(function (item, idx) {
           var realText = toReal(item.text);
           var card = document.createElement("article");
@@ -1376,6 +1421,10 @@
           if (csn) csn.textContent = "";
           var cam = clone.querySelector("#acctMsg");
           if (cam) cam.textContent = "";
+          var cns = clone.querySelector("#noStatus");
+          if (cns) { cns.innerHTML = ""; cns.style.display = "none"; }
+          var cni = clone.querySelector("#noInput");
+          if (cni) cni.setAttribute("value", "");
           clone.querySelectorAll("#acctInput, #acctLabel").forEach(function (el) {
             el.setAttribute("value", "");
           });
@@ -1392,7 +1441,70 @@
         } catch (e) {}
       });
 
+      // No.指定表示（特定の投稿だけ確認する。型フィルタ等より優先し、解除で戻る）
+      var noForm = document.getElementById("noForm");
+      var noInput = document.getElementById("noInput");
+      var noStatus = document.getElementById("noStatus");
+      function findByNo(n) {
+        for (var i = 0; i < currentList.length; i++) {
+          if (currentList[i].id === "No." + n) return currentList[i];
+        }
+        return null;
+      }
+      function showNoStatus(text) {
+        noStatus.innerHTML = "";
+        var span = document.createElement("span");
+        span.textContent = text;
+        var clearBtn = document.createElement("button");
+        clearBtn.type = "button";
+        clearBtn.className = "no-clear";
+        clearBtn.textContent = "✕ 全て表示";
+        clearBtn.addEventListener("click", clearNoFilter);
+        noStatus.appendChild(span);
+        noStatus.appendChild(clearBtn);
+        noStatus.style.display = "flex";
+      }
+      function hideNoStatus() {
+        noStatus.style.display = "none";
+        noStatus.innerHTML = "";
+      }
+      function clearNoFilter() {
+        noFilter = null;
+        if (noInput) noInput.value = "";
+        hideNoStatus();
+        render(shuffled(currentList));
+      }
+      // マスター差し替え時など、現在の表示条件（No.絞り込み優先）で再描画する
+      function applyCurrentView() {
+        if (noFilter != null) {
+          var item = findByNo(noFilter);
+          if (item) { render([item]); return; }
+          noFilter = null;
+          hideNoStatus();
+        }
+        render(shuffled(currentList));
+      }
+      if (noForm) {
+        noForm.addEventListener("submit", function (ev) {
+          ev.preventDefault();
+          var n = parseInt(noInput.value, 10);
+          if (isNaN(n)) return;
+          var item = findByNo(n);
+          if (item) {
+            noFilter = n;
+            render([item]);
+            showNoStatus("No." + n + " を表示中");
+            noStatus.scrollIntoView({ behavior: "smooth", block: "start" });
+          } else {
+            showNoStatus("No." + n + " はありません");
+          }
+        });
+      }
+
       document.getElementById("shuffleBtn").addEventListener("click", function () {
+        noFilter = null;
+        if (noInput) noInput.value = "";
+        hideNoStatus();
         render(shuffled(currentList));
         note.textContent = "シャッフルしました。順番が新しくなっています。";
       });
