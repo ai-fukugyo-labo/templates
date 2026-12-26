@@ -416,7 +416,7 @@
         <h1>集客募集投稿テンプレ ランダム</h1>
         <button class="mypage-btn" id="mypageBtn" type="button">👤 マイページ</button>
       </div>
-      <p class="lead">Threadsの募集投稿専用です。下から好きなものを1つ選んで、「コピーする」を押して使ってください。開くたびに順番がシャッフルされます。アカウントの登録や投稿ログは「マイページ」にあります。</p>
+      <p class="lead">Threadsの募集投稿専用です。下から好きなものを1つ選んで、「コピーする」を押して使ってください。開くたびに順番がシャッフルされます。アカウントの登録・投稿ログ・ブックマークは「マイページ」にあります。</p>
 
       <p class="warn">⚠️ <span class="sample-mark">&#12304;年齢&#12305;</span>みたいな黄色い部分の中は、<b>かならず自分のことに変えて</b>ください。そのまま投稿すると、他の人と丸かぶりします。</p>
 
@@ -479,9 +479,9 @@
         </div>
       </section>
 
-      <section class="saved-box" id="savedBox" aria-label="保存したテンプレ">
-        <h2>⭐ 保存したテンプレ <span class="ch-count" id="savedCount"></span></h2>
-        <p class="ch-note">気に入ったテンプレを保存しておけます。保存した内容はこの端末の中だけに残ります（別の端末には引き継がれません）。</p>
+      <section class="saved-box" id="savedBox" aria-label="ブックマーク">
+        <h2>🔖 ブックマーク <span class="ch-count" id="savedCount"></span></h2>
+        <p class="ch-note">よく使う投稿をブックマークしておくと、ここからすぐにコピー・投稿できます。ブックマークはこの端末の中だけに残ります（別の端末には引き継がれません）。</p>
         <div id="savedList"></div>
       </section>
 
@@ -1156,7 +1156,7 @@
         if (!saved.length) {
           var empty = document.createElement("p");
           empty.className = "ch-empty";
-          empty.textContent = "まだ保存したテンプレはありません。テンプレの「☆ 保存」を押すと、ここに残ります。";
+          empty.textContent = "まだブックマークはありません。気に入った投稿の「☆ ブックマーク」を押すと、ここに一覧で残ります。";
           listEl.appendChild(empty);
           return;
         }
@@ -1201,7 +1201,7 @@
           var delB = document.createElement("button");
           delB.type = "button";
           delB.className = "pl-del";
-          delB.textContent = "保存を取り消す";
+          delB.textContent = "★ ブックマーク解除";
           delB.addEventListener("click", function () {
             saveSaved(loadSaved().filter(function (x) { return x !== no; }));
             renderSaved();
@@ -1217,7 +1217,8 @@
         document.querySelectorAll(".save-btn[data-no]").forEach(function (b) {
           var on = isSaved(b.getAttribute("data-no"));
           b.classList.toggle("on", on);
-          b.textContent = on ? "★ 保存済み" : "☆ 保存";
+          b.textContent = on ? "★ ブックマーク済み" : "☆ ブックマーク";
+          b.setAttribute("aria-label", on ? "この投稿のブックマークを解除する" : "この投稿をブックマークする");
           b.setAttribute("aria-pressed", on ? "true" : "false");
         });
       }
@@ -1493,8 +1494,8 @@
           saveBtn.type = "button";
           saveBtn.className = "save-btn" + (isSaved(item.id) ? " on" : "");
           saveBtn.setAttribute("data-no", item.id);
-          saveBtn.textContent = isSaved(item.id) ? "★ 保存済み" : "☆ 保存";
-          saveBtn.setAttribute("aria-label", "このテンプレを保存する");
+          saveBtn.textContent = isSaved(item.id) ? "★ ブックマーク済み" : "☆ ブックマーク";
+          saveBtn.setAttribute("aria-label", isSaved(item.id) ? "この投稿のブックマークを解除する" : "この投稿をブックマークする");
           saveBtn.setAttribute("aria-pressed", isSaved(item.id) ? "true" : "false");
           saveBtn.addEventListener("click", function () {
             var saved = loadSaved();
